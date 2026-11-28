@@ -8,7 +8,7 @@ class FakeEncoder:
         self.dim = dim
         self.calls: list[list[str]] = []
 
-    def encode(self, texts: list[str]):
+    def encode(self, texts: list[str], batch_size: int = 1):
         self.calls.append(texts)
         return [[float(i)] * self.dim for i in range(len(texts))]
 

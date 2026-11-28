@@ -10,3 +10,12 @@ build/
 .mypy_cache/
 .ruff_cache/
 vps_backup/
+.venv-codex/
+.test-artifacts/
+*.db
+*.db-wal
+*.db-shm
+node_modules/
+playwright-report/
+test-results/
+.backups/

@@ -4,10 +4,16 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-mirea_rag}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mirea_rag}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-mirea_rag}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
+    mem_limit: 384m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

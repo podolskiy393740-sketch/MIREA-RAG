@@ -70,7 +70,7 @@ class OpenAICompatibleClient:
                 "messages": [{"role": "user", "content": prompt}],
                 "stream": True,
             },
-            timeout=httpx.Timeout(connect=10.0, read=None, write=10.0, pool=10.0),
+            timeout=httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=10.0),
         ) as response:
             response.raise_for_status()
             async for line in response.aiter_lines():
@@ -86,3 +86,6 @@ class OpenAICompatibleClient:
                         yield token
                 except Exception:
                     continue
+
+    async def aclose(self) -> None:
+        await self._client.aclose()

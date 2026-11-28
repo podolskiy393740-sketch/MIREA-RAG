@@ -7,6 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.domain.entities import Chunk
 from src.infrastructure.storage.postgres.mappers import chunk_to_domain
 from src.infrastructure.storage.postgres.models import ChunkModel
+from src.infrastructure.storage.postgres.models import DocumentModel
+from src.infrastructure.storage.postgres.product_models import SourceRecord, SourceVersion
+from src.infrastructure.storage.postgres.visibility import with_provenance, provenance_chunk
 
 
 class PostgresFullTextRepository:
@@ -28,15 +31,15 @@ class PostgresFullTextRepository:
             set_={"text": stmt.excluded.text},
         )
         await self._session.execute(stmt)
-        await self._session.commit()
+        await self._session.flush()
 
     async def search(self, query_text: str, top_k: int) -> list[Chunk]:
         query = func.plainto_tsquery("russian", query_text)
         stmt = (
-            select(ChunkModel)
+            select(ChunkModel, DocumentModel, SourceRecord, SourceVersion)
             .where(ChunkModel.text_search.op("@@")(query))
             .order_by(func.ts_rank(ChunkModel.text_search, query).desc())
             .limit(top_k)
         )
-        result = await self._session.execute(stmt)
-        return [chunk_to_domain(row) for row in result.scalars().all()]
+        result = await self._session.execute(with_provenance(stmt))
+        return [provenance_chunk(row) for row in result.all()]

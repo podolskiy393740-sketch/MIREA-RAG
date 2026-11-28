@@ -1,5 +1,5 @@
 """Прогоняет эталонный набор question,answer через реальный
-AnswerQuestionUseCase и считает ROUGE + LLM-judge (методология —
+AnswerQuestionUseCase и считает Ragas-style оценки + LLM-judge (методология —
 CLAUDE.md, референс подхода — eval-пайплайн chernenko-s/mirea-rag).
 
 По умолчанию — held-out набор Славы (data/external/mirea_rag_slava_test.csv,
@@ -24,7 +24,7 @@ from src.infrastructure.eval.dataset import load_eval_cases_from_csv
 from src.infrastructure.eval.llm_judge import LLMJudge
 from src.infrastructure.eval.pipeline import evaluate_dataset
 from src.infrastructure.eval.report import format_summary, summarize
-from src.infrastructure.llm.openai_llm import OpenAIClient
+from src.infrastructure.llm.runtime import RuntimeSettings, build_llm
 from src.infrastructure.storage.postgres.fulltext_repository import PostgresFullTextRepository
 from src.infrastructure.storage.postgres.session import get_session
 from src.infrastructure.storage.postgres.vector_repository import PostgresVectorRepository
@@ -40,8 +40,12 @@ async def run(csv_path: str, limit: int | None, concurrency: int, output_path: s
     print(f"Кейсов в наборе: {len(cases)}")
 
     embedder = QwenLocalEmbedder()
-    llm = OpenAIClient()
-    judge = LLMJudge(OpenAIClient())  # тот же дефолт модели, что и генерация
+    settings = RuntimeSettings()
+    llm = build_llm(settings)
+    judge_client = build_llm(settings)
+    if llm is None or judge_client is None:
+        raise ValueError("Настройте локальную LLM; внешний API допустим только в явном NEUROGUIDE_MODE=prototype")
+    judge = LLMJudge(judge_client)
 
     async def answer_fn(question: str) -> Answer:
         # Отдельная сессия на каждый вызов (и внутри — на каждый порт):
@@ -64,7 +68,11 @@ async def run(csv_path: str, limit: int | None, concurrency: int, output_path: s
         cr_part = f"CR={result.context_recall:.2f}" if result.context_recall is not None else "CR=?"
         print(f"[{completed}/{total}] {status} {judge_part} {f_part} {ar_part} {cr_part} :: {result.question[:55]}")
 
-    results = await evaluate_dataset(cases, answer_fn, judge, concurrency=concurrency, on_result=on_result)
+    try:
+        results = await evaluate_dataset(cases, answer_fn, judge, concurrency=concurrency, on_result=on_result)
+    finally:
+        await llm.aclose()
+        await judge_client.aclose()
 
     print()
     print(format_summary(summarize(results)))

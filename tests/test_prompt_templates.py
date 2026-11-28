@@ -26,6 +26,7 @@ def test_context_truncated_to_token_budget_keeps_at_least_one_chunk():
     # Бюджет крошечный, но хотя бы один чанк должен попасть в промпт —
     # иначе LLM вообще не на чем строить ответ.
     assert "а" in prompt
+    assert "а" * 41 not in prompt
 
 
 def test_context_budget_drops_chunks_beyond_budget():

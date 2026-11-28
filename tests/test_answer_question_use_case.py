@@ -113,7 +113,7 @@ async def test_context_is_capped_at_max_chunks_before_prompt():
 
 
 @pytest.mark.asyncio
-async def test_empty_retrieval_skips_llm_entirely():
+async def test_empty_retrieval_skips_final_generation():
     """Требование куратора — снижение галлюцинаций реализовано механически:
     если retrieval ничего не нашёл, LLM вообще не вызывается."""
     fts = FakeFullTextStore([])
@@ -123,7 +123,10 @@ async def test_empty_retrieval_skips_llm_entirely():
     answer = await use_case.execute(Query(text="вопрос без ответа в базе"))
 
     assert answer.needs_human_fallback is True
-    assert llm.call_count == 0
+    # Query Expansion precedes retrieval; only final answer generation is skipped.
+    from src.infrastructure.llm.prompt_templates import build_expansion_prompt
+    assert llm.call_count == 1
+    assert llm.received_prompt == build_expansion_prompt("вопрос без ответа в базе")
 
 
 @pytest.mark.asyncio

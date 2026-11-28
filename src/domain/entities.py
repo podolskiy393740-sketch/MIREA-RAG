@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from datetime import datetime
 
 
 class DocumentType(str, Enum):
@@ -25,6 +26,11 @@ class Chunk:
     text: str
     position: int
     chunking_strategy: str
+    source_url: str = ""
+    source_title: str = ""
+    source_revision: int | None = None
+    reviewed_at: datetime | None = None
+    expires_at: datetime | None = None
 
 
 Vector = list[float]

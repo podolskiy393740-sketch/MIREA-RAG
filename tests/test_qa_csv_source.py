@@ -1,4 +1,5 @@
 from pathlib import Path
+import pytest
 
 from src.domain.entities import DocumentType
 from src.infrastructure.chunking.chunker_selector import ChunkerSelector
@@ -51,3 +52,21 @@ def test_resulting_documents_are_chunkable():
 
     assert len(chunks) > 0
     assert chunks[0].chunking_strategy == "recursive"
+
+
+@pytest.mark.parametrize("text", [
+    'question,answer,source_url\nq,hello, bad,https://mirea.ru\n',
+    'question,answer,source_url\nq,hello,javascript:alert(1)\n',
+    'question,question,answer,source_url\nq,q,a,https://mirea.ru\n',
+])
+def test_invalid_csv_is_rejected_before_ingestion(tmp_path, text):
+    path = tmp_path / 'broken.csv'; path.write_text(text, encoding='utf-8')
+    with pytest.raises(ValueError):
+        load_documents_from_qa_csv(path)
+
+
+def test_all_delta_files_are_valid():
+    paths = sorted(Path('data/external').glob('qa_delta*.csv'))
+    assert paths
+    for path in paths:
+        assert load_documents_from_qa_csv(path), path

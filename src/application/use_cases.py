@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import time
+from dataclasses import replace
+from typing import Literal
 
 from src.domain.entities import Answer, Chunk, Document, Query
 from src.domain.ports import (
@@ -32,7 +34,7 @@ _EXPAND_CACHE_TTL = 3600
 _EXPAND_CACHE_MAX = 512
 
 NO_ANSWER_FOUND_TEXT = (
-    "К сожалению, не нашёл ответа в документах вуза — этот вопрос передан техподдержке/куратору."
+    "Не удалось подтвердить ответ по документам. Уточните вопрос или создайте обращение сотруднику."
 )
 
 
@@ -72,7 +74,7 @@ class AnswerQuestionUseCase:
     async def execute(self, query: Query) -> Answer:
         if self._fulltext_store is None:
             return Answer(
-                text="Пока не подключена база знаний — этот вопрос передан техподдержке/куратору.",
+                text="База знаний временно недоступна. Попробуйте позже или создайте обращение сотруднику.",
                 needs_human_fallback=True,
             )
 
@@ -80,7 +82,7 @@ class AnswerQuestionUseCase:
 
         if self._llm is None:
             return Answer(
-                text="Пока не подключена генерация ответа — этот вопрос передан техподдержке/куратору.",
+                text="Генерация ответа временно недоступна. Можно создать обращение сотруднику.",
                 sources=context_chunks,
                 needs_human_fallback=True,
             )
@@ -136,27 +138,23 @@ class AnswerQuestionUseCase:
         if self._vector_store is not None and self._embedder is not None:
             embed_future = asyncio.ensure_future(self._embedder.embed([query.text]))
 
-        query_variants = await self._expand_queries(query.text)
-
-        if embed_future is not None:
-            # FTS-запросы строго последовательно: одна AsyncSession не поддерживает
-            # concurrent-запросы в SQLAlchemy.
-            fts_lists: list[list[Chunk]] = []
-            for q_text in query_variants:
-                fts_lists.append(await self._fulltext_store.search(q_text, top_k=_SEARCH_TOP_K))
-            query_embedding = (await embed_future)[0]
-            vector_list: list[Chunk] = await self._vector_store.search(
-                query_embedding, top_k=_SEARCH_TOP_K
-            )
-        else:
+        try:
+            query_variants = await self._expand_queries(query.text)
+            # Same session => sequential FTS. Ranking and FTS×3/vector×1 unchanged.
             fts_lists = []
             for q_text in query_variants:
                 fts_lists.append(await self._fulltext_store.search(q_text, top_k=_SEARCH_TOP_K))
             vector_list = []
-
-        all_ranked = fts_lists + ([vector_list] if vector_list else [])
-        fused = rrf_fuse_multi(all_ranked)
-        return [r.chunk for r in fused[:_MAX_CONTEXT_CHUNKS]]
+            if embed_future is not None:
+                query_embedding = (await embed_future)[0]
+                vector_list = await self._vector_store.search(query_embedding, top_k=_SEARCH_TOP_K)
+            fused = rrf_fuse_multi(fts_lists + ([vector_list] if vector_list else []))
+            return [r.chunk for r in fused[:_MAX_CONTEXT_CHUNKS]]
+        finally:
+            if embed_future is not None:
+                if not embed_future.done():
+                    embed_future.cancel()
+                await asyncio.gather(embed_future, return_exceptions=True)
 
 
 class IngestDocumentUseCase:
@@ -186,15 +184,28 @@ class IngestDocumentUseCase:
         self._vector_store = vector_store
         self._embedder = embedder
 
-    async def execute(self, document: Document) -> list[Chunk]:
-        await self._document_store.upsert(document)
+    async def execute(self, document: Document, mode: Literal["replace", "merge"] = "replace") -> list[Chunk]:
+        if mode not in {"replace", "merge"}:
+            raise ValueError("Unknown ingestion mode")
+        if mode == "merge":
+            if not hasattr(self._document_store, "get"):
+                raise ValueError("Merge requires a readable document store")
+            existing = await self._document_store.get(document.id)
+            if existing:
+                paragraphs = list(dict.fromkeys(existing.raw_text.split("\n\n") + document.raw_text.split("\n\n")))
+                document = replace(document, raw_text="\n\n".join(p for p in paragraphs if p.strip()))
         chunks = self._chunker.chunk(document)
-
+        # Compute before writing; storage repositories share one transaction.
+        embeddings = None
+        if self._vector_store is not None and self._embedder is not None and chunks:
+            embeddings = await self._embedder.embed([chunk.text for chunk in chunks])
+            if len(embeddings) != len(chunks):
+                raise ValueError("Embedding count does not match chunks")
+        await self._document_store.upsert(document)
         for chunk in chunks:
             await self._fulltext_store.upsert(chunk)
 
-        if self._vector_store is not None and self._embedder is not None:
-            embeddings = await self._embedder.embed([chunk.text for chunk in chunks])
+        if embeddings is not None:
             for chunk, embedding in zip(chunks, embeddings, strict=True):
                 await self._vector_store.upsert(chunk, embedding)
 

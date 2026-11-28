@@ -24,7 +24,7 @@ from src.infrastructure.storage.postgres.session import get_session
 from src.infrastructure.storage.postgres.vector_repository import PostgresVectorRepository
 
 
-async def seed(csv_path: str) -> None:
+async def seed(csv_path: str, mode: str = "merge") -> None:
     documents = load_documents_from_qa_csv(csv_path)
     print(f"Загружено документов из CSV: {len(documents)}")
 
@@ -46,7 +46,7 @@ async def seed(csv_path: str) -> None:
 
         total_chunks = 0
         for document in documents:
-            chunks = await use_case.execute(document)
+            chunks = await use_case.execute(document, mode=mode)
             total_chunks += len(chunks)
 
         print(f"Проиндексировано чанков: {total_chunks}")
@@ -55,6 +55,7 @@ async def seed(csv_path: str) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", required=True, help="Путь к CSV (question,answer,source_url,topic)")
+    parser.add_argument("--mode", choices=["merge", "replace"], default="merge", help="Delta: merge; полный снимок: replace")
     args = parser.parse_args()
 
-    asyncio.run(seed(args.csv))
+    asyncio.run(seed(args.csv, args.mode))

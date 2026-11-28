@@ -7,6 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.domain.entities import Chunk, Vector
 from src.infrastructure.storage.postgres.mappers import chunk_to_domain
 from src.infrastructure.storage.postgres.models import ChunkModel
+from src.infrastructure.storage.postgres.models import DocumentModel
+from src.infrastructure.storage.postgres.product_models import SourceRecord, SourceVersion
+from src.infrastructure.storage.postgres.visibility import with_provenance, provenance_chunk
 
 
 class PostgresVectorRepository:
@@ -29,14 +32,14 @@ class PostgresVectorRepository:
             set_={"text": stmt.excluded.text, "embedding": stmt.excluded.embedding},
         )
         await self._session.execute(stmt)
-        await self._session.commit()
+        await self._session.flush()
 
     async def search(self, query_embedding: Vector, top_k: int) -> list[Chunk]:
         stmt = (
-            select(ChunkModel)
+            select(ChunkModel, DocumentModel, SourceRecord, SourceVersion)
             .where(ChunkModel.embedding.is_not(None))
             .order_by(ChunkModel.embedding.cosine_distance(query_embedding))
             .limit(top_k)
         )
-        result = await self._session.execute(stmt)
-        return [chunk_to_domain(row) for row in result.scalars().all()]
+        result = await self._session.execute(with_provenance(stmt))
+        return [provenance_chunk(row) for row in result.all()]

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from src.domain.entities import Document, DocumentType
 from src.infrastructure.ingestion.document_id import stable_document_id
@@ -50,5 +51,20 @@ def load_documents_from_qa_csv(csv_path: str | Path) -> list[Document]:
 
 
 def _read_rows(csv_path: str | Path) -> list[dict[str, str]]:
-    with Path(csv_path).open(newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+    with Path(csv_path).open(newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f, strict=True)
+        if not reader.fieldnames or not {"question", "answer", "source_url"}.issubset(reader.fieldnames):
+            raise ValueError("CSV: обязательны question, answer, source_url")
+        if len(set(reader.fieldnames)) != len(reader.fieldnames):
+            raise ValueError("CSV: повторяющиеся заголовки")
+        rows = []
+        for row in reader:
+            if None in row or any(value is None for value in row.values()):
+                raise ValueError(f"CSV строка {reader.line_num}: неверное число колонок")
+            url = row["source_url"].strip()
+            if url:
+                parsed = urlsplit(url)
+                if parsed.scheme not in {"https", "http"} or not parsed.hostname or parsed.username or parsed.password:
+                    raise ValueError(f"CSV строка {reader.line_num}: недопустимый source_url")
+            rows.append(row)
+        return rows

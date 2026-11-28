@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 
 from src.infrastructure.storage.postgres.models import Base
+from src.infrastructure.storage.postgres import product_models  # noqa: F401
 from src.infrastructure.storage.postgres.settings import PostgresSettings
 
 # this is the Alembic Config object, which provides

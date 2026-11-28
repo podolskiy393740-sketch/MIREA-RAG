@@ -36,7 +36,7 @@ async def test_evaluates_each_case_and_preserves_order():
 
     assert len(results) == 3
     assert [r.question for r in results] == [c.question for c in cases]
-    assert all(r.rouge_1 == 1.0 for r in results)  # answer_fn возвращает точное совпадение
+    assert all(r.model_answer == f"ответ на: {r.question}" for r in results)
     assert all(r.judge_score == 5 for r in results)
 
 
@@ -81,9 +81,9 @@ async def test_one_case_failing_does_not_lose_other_results():
     failed, succeeded = results
     assert failed.error is not None
     assert failed.needs_human_fallback is True
-    assert failed.rouge_1 is None
+    assert failed.judge_score is None
     assert succeeded.error is None
-    assert succeeded.rouge_1 == 1.0
+    assert succeeded.judge_score == 5
 
 
 @pytest.mark.asyncio
@@ -100,7 +100,7 @@ async def test_on_result_callback_fires_once_per_case_with_final_total():
 
 
 @pytest.mark.asyncio
-async def test_judge_failure_keeps_answer_and_rouge():
+async def test_judge_failure_keeps_answer_and_latency():
     cases = [EvalCase(question="q", ideal_answer="ответ на: q")]
     judge = LLMJudge(FailingJudgeLLM())
 
@@ -108,4 +108,5 @@ async def test_judge_failure_keeps_answer_and_rouge():
 
     assert results[0].error is None
     assert results[0].judge_score is None
-    assert results[0].rouge_1 == 1.0
+    assert results[0].model_answer == "ответ на: q"
+    assert results[0].latency_ms is not None
