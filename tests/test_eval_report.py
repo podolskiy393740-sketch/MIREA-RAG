@@ -13,6 +13,8 @@ def test_success_rate_and_denominators_are_visible():
     assert summary.cases_total == 5
     assert summary.cases_scored == 4
     assert summary.success_rate_ge_4 == 50
+    assert summary.success_rate_ge_4_all == 40
+    assert 'success_rate_ge_4_all=40.0%' in format_summary(summary)
 
 
 def test_metric_means_exclude_missing_values():

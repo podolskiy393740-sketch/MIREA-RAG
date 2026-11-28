@@ -146,3 +146,17 @@ async def test_same_source_merge_shorter_replacement_and_transaction_rollback(da
             raise RuntimeError('rollback after writes')
     async with sessions() as db:
         assert extra.raw_text in (await db.get(DocumentModel, 'doc')).raw_text
+
+
+@pytest.mark.asyncio
+async def test_eval_snapshot_detects_published_content_changes(database):
+    from src.infrastructure.eval.provenance import knowledge_snapshot
+    sessions, product = database
+    before = await knowledge_snapshot(sessions)
+    source = await product.save_source(data(), 'editor')
+    assert (await knowledge_snapshot(sessions))['sha256'] == before['sha256']
+    await product.publish(source['id'], 1, 'admin', Embedder())
+    after = await knowledge_snapshot(sessions)
+    assert after['sha256'] != before['sha256']
+    assert after['documents'][0]['published_revision'] == 1
+    assert 'raw_text' not in after['documents'][0]

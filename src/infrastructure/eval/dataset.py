@@ -7,8 +7,8 @@ from src.infrastructure.eval.pipeline import EvalCase
 
 
 def load_eval_cases_from_csv(csv_path: str | Path) -> list[EvalCase]:
-    """CSV вида question,answer — эталонный (held-out) набор, отдельный от
-    того, что уже проиндексировано в базе (см. data/external/README.md)."""
+    """CSV question,answer. The loader does not establish independence from
+    indexed content or prior tuning; dataset provenance must be checked separately."""
     with Path(csv_path).open(newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
 

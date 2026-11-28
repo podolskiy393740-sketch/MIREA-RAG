@@ -78,6 +78,12 @@ python -m scripts.check_browser
 точности. Новая версия не получила свежего LLM eval. Протокол независимой приёмки —
 [docs/release-checklist.md](docs/release-checklist.md).
 
+`scripts.audit_sources` формирует реестр происхождения без ложной отметки «актуально»;
+ограничения проверки описаны в [data/SOURCE_REVIEW.md](data/SOURCE_REVIEW.md).
+Eval сохраняет sidecar `*.meta.json` с моделью, commit/dataset/knowledge hashes и проверкой
+изменений корпуса во время прогона. Процент успешных отдельно приводится от всех кейсов
+и от оценённых. Внешний API требует `--allow-prototype`; существующие результаты не перезаписываются.
+
 ## Эксплуатация и ограничения
 
 См. [deploy/README.md](deploy/README.md). Для полноценного Qwen + локальной генерации

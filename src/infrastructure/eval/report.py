@@ -21,6 +21,7 @@ class EvalSummary:
     cases_scored: int
     cases_errored: int
     success_rate_ge_4: float | None
+    success_rate_ge_4_all: float | None
     judge: Distribution
     # Ragas-style метрики
     faithfulness_mean: float | None
@@ -43,6 +44,7 @@ def summarize(results: Sequence[EvalResult]) -> EvalSummary:
         cases_scored=len(judge_scores),
         cases_errored=sum(1 for r in results if r.error is not None),
         success_rate_ge_4=success_rate_ge_4,
+        success_rate_ge_4_all=(sum(s >= 4 for s in judge_scores) / len(results) * 100.0) if results else None,
         judge=_distribution(judge_scores),
         faithfulness_mean=_mean(r.faithfulness for r in results),
         answer_relevance_mean=_mean(r.answer_relevance for r in results),
@@ -60,7 +62,9 @@ def format_summary(summary: EvalSummary) -> str:
         f"human_fallback_rate={summary.human_fallback_rate:.1f}%",
     ]
     if summary.success_rate_ge_4 is not None:
-        lines.append(f"success_rate_ge_4={summary.success_rate_ge_4:.1f}%")
+        lines.append(f"success_rate_ge_4_scored={summary.success_rate_ge_4:.1f}%")
+    if summary.success_rate_ge_4_all is not None:
+        lines.append(f"success_rate_ge_4_all={summary.success_rate_ge_4_all:.1f}%")
     if summary.judge.count:
         j = summary.judge
         lines.append(f"judge_score: mean={_fmt(j.mean)} p10={_fmt(j.p10)} p50={_fmt(j.p50)} p90={_fmt(j.p90)}")
